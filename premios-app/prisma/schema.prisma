@@ -17,6 +17,7 @@ model User {
   createdAt DateTime @default(now())
 
   votes             Vote[]
+  finalVotes        FinalVote[]
   pointTransactions PointTransaction[]
 }
 
@@ -35,24 +36,66 @@ model Category {
   order       Int          @default(0)
   createdAt   DateTime     @default(now())
 
-  votes Vote[]
+  votes            Vote[]
+  finalVotes       FinalVote[]
+  finalVoteOptions FinalVoteOption[]
 }
 
 model Vote {
-  id         String   @id @default(cuid())
-  userId     String
-  categoryId String
-  textAnswer String?
+  id          String   @id @default(cuid())
+  userId      String
+  categoryId  String
+  textAnswer  String?
   textAnswer2 String?
   textAnswer3 String?
-  fileUrl    String?
-  createdAt  DateTime @default(now())
+  fileUrl     String?
+  createdAt   DateTime @default(now())
 
-  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category Category @relation(fields: [categoryId], references: [id])
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category           Category          @relation(fields: [categoryId], references: [id])
+  sourceFinalOptions FinalVoteOption[]
 
   // Un usuario solo puede votar una vez por categoría
   @@unique([userId, categoryId])
+}
+
+model FinalVoteOption {
+  id           String   @id @default(cuid())
+  categoryId   String
+  sourceVoteId String?
+  textValue    String?
+  fileUrl      String?
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  sourceVote Vote?       @relation(fields: [sourceVoteId], references: [id], onDelete: SetNull)
+  finalVotes FinalVote[]
+
+  @@index([categoryId])
+}
+
+model FinalVote {
+  id               String   @id @default(cuid())
+  userId           String
+  categoryId       String
+  selectedOptionId String?
+  selectedText     String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category       Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  selectedOption FinalVoteOption? @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, categoryId])
+}
+
+model VotingConfig {
+  id                 String    @id @default("default")
+  preliminaryEndsAt  DateTime?
+  finalEndsAt        DateTime?
+  updatedAt          DateTime  @updatedAt
 }
 
 model Game {

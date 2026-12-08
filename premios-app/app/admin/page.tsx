@@ -1,9 +1,10 @@
-import { getServerSession } from "next-auth";
+﻿import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions, isAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import AdminPanel from "./AdminPanel";
 import BackLink from "../BackLink";
+import { getVotingConfig } from "@/lib/voting";
 
 export default async function AdminPage() {
   const session = await getServerSession(authOptions);
@@ -14,7 +15,7 @@ export default async function AdminPage() {
     redirect("/");
   }
 
-  const [games, users, transactions, categories] = await Promise.all([
+  const [games, users, transactions, categories, votingConfig] = await Promise.all([
   prisma.game.findMany({ orderBy: { createdAt: "desc" } }),
   prisma.user.findMany({
     orderBy: { name: "asc" },
@@ -29,6 +30,7 @@ export default async function AdminPage() {
     },
   }),
   prisma.category.findMany({ orderBy: { createdAt: "desc" } }),
+  getVotingConfig(),
 ]);
 
   return (
@@ -54,7 +56,10 @@ export default async function AdminPage() {
         }))}
         initialCategories={categories}
         currentUserId={(session.user as any).id}
+        initialVotingConfig={votingConfig ? { preliminaryEndsAt: votingConfig.preliminaryEndsAt?.toISOString() ?? null, finalEndsAt: votingConfig.finalEndsAt?.toISOString() ?? null } : { preliminaryEndsAt: null, finalEndsAt: null }}
       />
     </main>
   );
 }
+
+

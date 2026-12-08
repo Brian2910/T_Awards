@@ -3,9 +3,9 @@ import { getServerSession } from "next-auth";
 import { put } from "@vercel/blob";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getVotingConfig, isPreliminaryVotingOpen } from "@/lib/voting";
 
 // GET /api/votes -> votos ya emitidos por el usuario logueado, con el contenido
-// (para poder precargar el formulario si el usuario quiere editar)
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
@@ -26,11 +26,15 @@ export async function GET() {
   return NextResponse.json(votes);
 }
 
-// POST /api/votes -> registra un voto nuevo (falla si ya existe uno para esta categoría)
+// POST /api/votes -> registra un voto nuevo
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+  }
+  const config = await getVotingConfig();
+  if (!isPreliminaryVotingOpen(config)) {
+    return NextResponse.json({ error: "La votación preliminar ya finalizó." }, { status: 403 });
   }
   const userId = (session.user as any).id;
 
@@ -42,10 +46,7 @@ export async function POST(req: Request) {
   const file = formData.get("file") as File | null;
 
   if (!categoryId) {
-    return NextResponse.json(
-      { error: "Falta indicar la categoría." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Falta indicar la categoría." }, { status: 400 });
   }
 
   const category = await prisma.category.findUnique({ where: { id: categoryId } });
@@ -57,39 +58,25 @@ export async function POST(req: Request) {
     where: { userId_categoryId: { userId, categoryId } },
   });
   if (already) {
-    return NextResponse.json(
-      { error: "Ya votaste en esta categoría." },
-      { status: 409 }
-    );
+    return NextResponse.json({ error: "Ya votaste en esta categoría." }, { status: 409 });
   }
 
   const isTextType = category.type === "TEXT" || category.type === "TEXT3";
 
   let fileUrl: string | undefined;
   if (file && !isTextType) {
-    const blob = await put(`votes/${userId}/${categoryId}-${file.name}`, file, {
-      access: "public",
-    });
+    const blob = await put(`votes/${userId}/${categoryId}-${file.name}`, file, { access: "public" });
     fileUrl = blob.url;
   }
 
   if (category.type === "TEXT" && !textAnswer) {
-    return NextResponse.json(
-      { error: "Esta categoría requiere una respuesta de texto." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Esta categoría requiere una respuesta de texto." }, { status: 400 });
   }
   if (category.type === "TEXT3" && (!textAnswer || !textAnswer2 || !textAnswer3)) {
-    return NextResponse.json(
-      { error: "Esta categoría requiere completar los 3 campos de texto." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Esta categoría requiere completar los 3 campos de texto." }, { status: 400 });
   }
   if (!isTextType && !fileUrl) {
-    return NextResponse.json(
-      { error: "Esta categoría requiere subir un archivo." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Esta categoría requiere subir un archivo." }, { status: 400 });
   }
 
   const vote = await prisma.vote.create({
@@ -106,12 +93,15 @@ export async function POST(req: Request) {
   return NextResponse.json(vote);
 }
 
-// PUT /api/votes -> edita un voto ya existente. Mismo formato que POST.
-// Si es de tipo foto/audio y no se manda un file nuevo, conserva el fileUrl anterior.
+// PUT /api/votes -> edita un voto ya existente.
 export async function PUT(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
+  }
+  const config = await getVotingConfig();
+  if (!isPreliminaryVotingOpen(config)) {
+    return NextResponse.json({ error: "La votación preliminar ya finalizó." }, { status: 403 });
   }
   const userId = (session.user as any).id;
 
@@ -123,10 +113,7 @@ export async function PUT(req: Request) {
   const file = formData.get("file") as File | null;
 
   if (!categoryId) {
-    return NextResponse.json(
-      { error: "Falta indicar la categoría." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Falta indicar la categoría." }, { status: 400 });
   }
 
   const category = await prisma.category.findUnique({ where: { id: categoryId } });
@@ -138,39 +125,25 @@ export async function PUT(req: Request) {
     where: { userId_categoryId: { userId, categoryId } },
   });
   if (!existing) {
-    return NextResponse.json(
-      { error: "Todavía no votaste en esta categoría." },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: "Todavía no votaste en esta categoría." }, { status: 404 });
   }
 
   const isTextType = category.type === "TEXT" || category.type === "TEXT3";
 
   let fileUrl = existing.fileUrl ?? undefined;
   if (file && !isTextType) {
-    const blob = await put(`votes/${userId}/${categoryId}-${file.name}`, file, {
-      access: "public",
-    });
+    const blob = await put(`votes/${userId}/${categoryId}-${file.name}`, file, { access: "public" });
     fileUrl = blob.url;
   }
 
   if (category.type === "TEXT" && !textAnswer) {
-    return NextResponse.json(
-      { error: "Esta categoría requiere una respuesta de texto." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Esta categoría requiere una respuesta de texto." }, { status: 400 });
   }
   if (category.type === "TEXT3" && (!textAnswer || !textAnswer2 || !textAnswer3)) {
-    return NextResponse.json(
-      { error: "Esta categoría requiere completar los 3 campos de texto." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Esta categoría requiere completar los 3 campos de texto." }, { status: 400 });
   }
   if (!isTextType && !fileUrl) {
-    return NextResponse.json(
-      { error: "Esta categoría requiere subir un archivo." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Esta categoría requiere subir un archivo." }, { status: 400 });
   }
 
   const vote = await prisma.vote.update({

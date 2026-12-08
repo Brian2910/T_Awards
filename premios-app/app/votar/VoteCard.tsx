@@ -17,9 +17,10 @@ interface Props {
   description: string | null;
   type: CategoryType;
   existingVote: ExistingVote | null;
+  readOnly?: boolean;
 }
 
-export default function VoteCard({ categoryId, name, description, type, existingVote }: Props) {
+export default function VoteCard({ categoryId, name, description, type, existingVote, readOnly = false }: Props) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [hasVote, setHasVote] = useState(Boolean(existingVote));
@@ -27,8 +28,8 @@ export default function VoteCard({ categoryId, name, description, type, existing
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-  audioRef.current = new Audio("/sounds/The-Category-is-Dance-or-Die.mp3");}, []);
-
+    audioRef.current = new Audio("/sounds/The-Category-is-Dance-or-Die.mp3");
+  }, []);
 
   const [textAnswer, setTextAnswer] = useState(existingVote?.textAnswer ?? "");
   const [textAnswer2, setTextAnswer2] = useState(existingVote?.textAnswer2 ?? "");
@@ -39,9 +40,11 @@ export default function VoteCard({ categoryId, name, description, type, existing
   const [error, setError] = useState<string | null>(null);
 
   const isFileType = type === "PHOTO" || type === "AUDIO";
-  const showForm = editing || (!hasVote && open);
+  const showForm = !readOnly && (editing || (!hasVote && open));
+  const showReadOnly = readOnly && open && hasVote;
 
   function startEditing() {
+    if (readOnly) return;
     setTextAnswer(existingVote?.textAnswer ?? "");
     setTextAnswer2(existingVote?.textAnswer2 ?? "");
     setTextAnswer3(existingVote?.textAnswer3 ?? "");
@@ -56,12 +59,13 @@ export default function VoteCard({ categoryId, name, description, type, existing
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (readOnly) return;
     if (!editing) {
-  audioRef.current?.play().catch((err) => console.error("Error reproduciendo audio:", err));
-}
+      audioRef.current?.play().catch((err) => console.error("Error reproduciendo audio:", err));
+    }
 
-  setError(null);
-  setStatus("sending");
+    setError(null);
+    setStatus("sending");
 
     const formData = new FormData();
     formData.append("categoryId", categoryId);
@@ -95,15 +99,13 @@ export default function VoteCard({ categoryId, name, description, type, existing
     setOpen(false);
   }
 
-  const typeLabel = { TEXT: "Texto", TEXT3: "Texto", PHOTO: "Foto", AUDIO: "Audio" }[type];
-
   return (
     <div className="vote-card">
       <button
         type="button"
         className="vote-card-header"
-        onClick={() => !hasVote && setOpen(!open)}
-        disabled={hasVote}
+        onClick={() => (readOnly ? (hasVote ? setOpen(!open) : undefined) : (!hasVote && setOpen(!open)))}
+        disabled={readOnly ? !hasVote : hasVote}
       >
         <div className="vote-card-header-text">
           <h2>{name}</h2>
@@ -112,16 +114,46 @@ export default function VoteCard({ categoryId, name, description, type, existing
           <span className="vote-card-check">✓</span>
         ) : (
           <span className={`vote-card-chevron ${open ? "vote-card-chevron-open" : ""}`}>
-            ⌄
+            ▾
           </span>
         )}
       </button>
 
-      {hasVote && !editing && (
+      {hasVote && !editing && !readOnly && (
         <div className="vote-card-done-row">
           <button type="button" className="vote-card-edit-link" onClick={startEditing}>
             Editar respuesta
           </button>
+        </div>
+      )}
+
+      {hasVote && readOnly && (
+        <div className="vote-card-done-row">
+          <button type="button" className="vote-card-edit-link" onClick={() => setOpen(!open)}>
+            {open ? "Ocultar mi respuesta" : "Ver mi respuesta"}
+          </button>
+        </div>
+      )}
+
+      {showReadOnly && (
+        <div className="vote-card-body">
+          {description && <p className="vote-card-desc">{description}</p>}
+          {type === "TEXT" && <p className="vote-card-desc" style={{ whiteSpace: "pre-wrap" }}>{existingVote?.textAnswer}</p>}
+          {type === "TEXT3" && (
+            <ul className="respuestas-multi">
+              <li>{existingVote?.textAnswer}</li>
+              <li>{existingVote?.textAnswer2}</li>
+              <li>{existingVote?.textAnswer3}</li>
+            </ul>
+          )}
+          {isFileType && currentFileUrl && (
+            type === "PHOTO" ? (
+              <img src={currentFileUrl} alt="Tu respuesta" style={{ width: "100%", borderRadius: 10 }} />
+            ) : (
+              <audio controls preload="none" src={currentFileUrl} style={{ width: "100%" }} />
+            )
+          )}
+          <p className="vote-card-desc" style={{ marginTop: "0.75rem" }}>Respuesta congelada (etapa preliminar cerrada).</p>
         </div>
       )}
 

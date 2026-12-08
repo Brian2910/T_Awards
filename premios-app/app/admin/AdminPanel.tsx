@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 interface Game {
   id: string;
@@ -33,12 +33,18 @@ interface Category {
   type: CategoryType;
 }
 
+interface VotingConfigState {
+  preliminaryEndsAt: string | null;
+  finalEndsAt: string | null;
+}
+
 interface Props {
   initialGames: Game[];
   initialUsers: UserRow[];
   initialTransactions: Transaction[];
   initialCategories: Category[];
   currentUserId: string;
+  initialVotingConfig: VotingConfigState;
 }
 
 const CATEGORY_TYPE_OPTIONS: { value: CategoryType; label: string }[] = [
@@ -48,13 +54,29 @@ const CATEGORY_TYPE_OPTIONS: { value: CategoryType; label: string }[] = [
   { value: "AUDIO", label: "Audio" },
 ];
 
+function toLocalInputValue(value: string | null) {
+  if (!value) return "";
+  const d = new Date(value);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export default function AdminPanel({
   initialGames,
   initialUsers,
   initialTransactions,
   initialCategories,
   currentUserId,
+  initialVotingConfig,
 }: Props) {
+  const [votingConfig, setVotingConfig] = useState<VotingConfigState>(initialVotingConfig);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [configMessage, setConfigMessage] = useState<string | null>(null);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [snapshotStatus, setSnapshotStatus] = useState<{ totalCategories: number; categoriesWithOptions: number; snapshotReady: boolean } | null>(null);
+  const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const [snapshotMessage, setSnapshotMessage] = useState<string | null>(null);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [games, setGames] = useState(initialGames);
   const [users, setUsers] = useState(initialUsers);
   const [transactions, setTransactions] = useState(initialTransactions);
@@ -90,6 +112,13 @@ const [selectedGame, setSelectedGame] = useState("");
   const [awarding, setAwarding] = useState(false);
   const [pointsError, setPointsError] = useState<string | null>(null);
   const [pointsMessage, setPointsMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try { await loadSnapshotStatus(); } catch {}
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleCreateGame(e: React.FormEvent) {
     e.preventDefault();
@@ -206,7 +235,7 @@ const [selectedGame, setSelectedGame] = useState("");
   async function handleDeleteUser(userId: string, userName: string) {
     if (
       !window.confirm(
-        `¿Eliminar a ${userName}? Se borran también sus votos y su historial de puntos. Esta acción no se puede deshacer.`
+        `?Eliminar a ${userName}? Solo se permite si la cuenta no tiene votos asociados (para preservar resultados).`
       )
     ) {
       return;
@@ -308,8 +337,118 @@ async function handleDeleteCategory(cat: Category, force = false) {
   setCategoryActionMessage("Categoría eliminada.");
 }
 
+  async function loadSnapshotStatus() {
+    const res = await fetch("/api/final-votes/snapshot");
+    if (!res.ok) return;
+    const data = await res.json();
+    setSnapshotStatus({
+      totalCategories: data.totalCategories ?? 0,
+      categoriesWithOptions: data.categoriesWithOptions ?? 0,
+      snapshotReady: Boolean(data.snapshotReady),
+    });
+  }
+
+  async function handleGenerateSnapshot() {
+    setSnapshotError(null);
+    setSnapshotMessage(null);
+    setSnapshotLoading(true);
+    const res = await fetch("/api/final-votes/snapshot", { method: "POST" });
+    setSnapshotLoading(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setSnapshotError(data.error ?? "No se pudo generar el snapshot.");
+      return;
+    }
+    const data = await res.json();
+    setSnapshotStatus({
+      totalCategories: data.totalCategories ?? 0,
+      categoriesWithOptions: data.categoriesWithOptions ?? 0,
+      snapshotReady: Boolean(data.snapshotReady),
+    });
+    setSnapshotMessage("Snapshot de opciones finales generado. Las opciones no cambiarán aunque se editen respuestas preliminares.");
+  }
+
+  async function handleSaveVotingConfig(e: React.FormEvent) {
+    e.preventDefault();
+    setConfigError(null);
+    setConfigMessage(null);
+    setSavingConfig(true);
+    const res = await fetch("/api/voting-config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        preliminaryEndsAt: votingConfig.preliminaryEndsAt ? new Date(votingConfig.preliminaryEndsAt).toISOString() : null,
+        finalEndsAt: votingConfig.finalEndsAt ? new Date(votingConfig.finalEndsAt).toISOString() : null,
+      }),
+    });
+    setSavingConfig(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setConfigError(data.error ?? "No se pudo guardar la configuración.");
+      return;
+    }
+    const saved = await res.json();
+    setVotingConfig({
+      preliminaryEndsAt: saved.preliminaryEndsAt ?? null,
+      finalEndsAt: saved.finalEndsAt ?? null,
+    });
+    setConfigMessage("Configuración guardada.");
+    void loadSnapshotStatus();
+  }
+
+  const preliminaryClosed = votingConfig.preliminaryEndsAt ? new Date() >= new Date(votingConfig.preliminaryEndsAt) : false;
+  const finalClosed = votingConfig.finalEndsAt ? new Date() > new Date(votingConfig.finalEndsAt) : false;
+  const finalOpen = preliminaryClosed && !finalClosed && Boolean(votingConfig.preliminaryEndsAt);
+
   return (
     <div className="admin-layout">
+      <section className="admin-card admin-card-wide">
+        <h2>Etapas de votación</h2>
+        <p className="vote-card-desc" style={{ marginBottom: "0.75rem" }}>
+          La votación final se habilita cuando termina la preliminar. Al iniciar la final, las respuestas preliminares se congelan (no se pueden editar ni reemplazar archivos).
+        </p>
+        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+          <span className="final-vote-badge">Preliminar: {preliminaryClosed ? "cerrada / congelada" : "abierta"}</span>
+          <span className="final-vote-badge">Final: {finalOpen ? "abierta" : preliminaryClosed && finalClosed ? "cerrada" : "no habilitada"}</span>
+          {snapshotStatus && (
+            <span className="final-vote-badge">Snapshot: {snapshotStatus.categoriesWithOptions}/{snapshotStatus.totalCategories} categorías</span>
+          )}
+        </div>
+        <form onSubmit={handleSaveVotingConfig} className="admin-form">
+          <label>
+            Cierre votación preliminar
+            <input
+              type="datetime-local"
+              value={toLocalInputValue(votingConfig.preliminaryEndsAt)}
+              onChange={(e) => setVotingConfig({ ...votingConfig, preliminaryEndsAt: e.target.value ? new Date(e.target.value).toISOString() : null })}
+            />
+          </label>
+          <label>
+            Cierre votación final (opcional)
+            <input
+              type="datetime-local"
+              value={toLocalInputValue(votingConfig.finalEndsAt)}
+              onChange={(e) => setVotingConfig({ ...votingConfig, finalEndsAt: e.target.value ? new Date(e.target.value).toISOString() : null })}
+            />
+          </label>
+          <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
+            <button type="submit" disabled={savingConfig}>{savingConfig ? "Guardando..." : "Guardar etapas"}</button>
+            <button type="button" onClick={handleGenerateSnapshot} disabled={snapshotLoading}>
+              {snapshotLoading ? "Generando..." : "Generar snapshot de opciones"}
+            </button>
+            <button type="button" className="vote-card-edit-link" onClick={() => void loadSnapshotStatus()}>Actualizar estado</button>
+          </div>
+        </form>
+        <p className="vote-card-desc" style={{ marginTop: "0.75rem" }}>
+          Recomendado: generá el snapshot antes de que llegue el cierre preliminar. El snapshot se crea una sola vez por categoría y no cambia aunque se modifiquen datos preliminares.
+        </p>
+        {(configError || configMessage) && (
+          <p className={configError ? "vote-card-error" : "profile-message"}>{configError ?? configMessage}</p>
+        )}
+        {(snapshotError || snapshotMessage) && (
+          <p className={snapshotError ? "vote-card-error" : "profile-message"}>{snapshotError ?? snapshotMessage}</p>
+        )}
+      </section>
       <section className="admin-card">
         <h2>Nueva categoría</h2>
         <form onSubmit={handleCreateCategory} className="admin-form">
@@ -542,3 +681,5 @@ async function handleDeleteCategory(cat: Category, force = false) {
     </div>
   );
 }
+
+

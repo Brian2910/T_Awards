@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions, isAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getVotingConfig, isPreliminaryVotingOpen } from "@/lib/voting";
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
@@ -30,6 +31,11 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
   const session = await getServerSession(authOptions);
   if (!isAdmin(session?.user?.email)) {
     return NextResponse.json({ error: "No autorizado." }, { status: 403 });
+  }
+
+  const config = await getVotingConfig();
+  if (!isPreliminaryVotingOpen(config)) {
+    return NextResponse.json({ error: "No se pueden eliminar categorías ni respuestas preliminares una vez cerrada la votación preliminar." }, { status: 403 });
   }
 
   const { searchParams } = new URL(req.url);
