@@ -29,8 +29,13 @@ export default async function RespuestasPage() {
     <main className="votar-page">
       <BackLink href="/admin" label="Panel admin" />
       <header className="votar-header">
-        <h1>Respuestas por categoría</h1>
-        <p>Todo lo que fueron votando los participantes, agrupado por categoría.</p>
+        <h1>Respuestas de la votación preliminar</h1>
+        <p>Todo lo que fueron votando los participantes en la etapa preliminar, agrupado por categoría.</p>
+        <div className="admin-results-nav">
+          <a href="/admin/votacion-final" className="admin-section-link">
+            Ver resultados de la votación final →
+          </a>
+        </div>
       </header>
 
       <div className="respuestas-list">

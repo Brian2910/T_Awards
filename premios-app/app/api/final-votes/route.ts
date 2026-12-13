@@ -2,7 +2,15 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ensureFinalVoteSnapshot, getVotingConfig, isFinalVotingOpen } from "@/lib/voting";
+import { ensureFinalVoteSnapshot, getVotingConfig, getVotingStatus } from "@/lib/voting";
+
+function finalVotingClosedMessage() {
+  return "La votación final ya terminó. No se pueden emitir ni modificar votos.";
+}
+
+function finalVotingNotStartedMessage() {
+  return "La votación final todavía no comenzó.";
+}
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -10,9 +18,12 @@ export async function GET() {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   }
 
-  const config = await getVotingConfig();
-  if (!isFinalVotingOpen(config)) {
-    return NextResponse.json({ error: "La votación final no está habilitada." }, { status: 403 });
+  const status = getVotingStatus(await getVotingConfig());
+  if (!status.finalOpen) {
+    return NextResponse.json(
+      { error: status.finalClosed ? finalVotingClosedMessage() : finalVotingNotStartedMessage() },
+      { status: 403 }
+    );
   }
 
   const votes = await prisma.finalVote.findMany({
@@ -29,9 +40,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   }
 
-  const config = await getVotingConfig();
-  if (!isFinalVotingOpen(config)) {
-    return NextResponse.json({ error: "La votación final no está habilitada." }, { status: 403 });
+  const status = getVotingStatus(await getVotingConfig());
+  if (!status.finalOpen) {
+    return NextResponse.json(
+      { error: status.finalClosed ? finalVotingClosedMessage() : finalVotingNotStartedMessage() },
+      { status: 403 }
+    );
   }
 
   const userId = (session.user as any).id;

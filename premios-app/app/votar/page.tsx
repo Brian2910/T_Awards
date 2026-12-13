@@ -4,7 +4,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import VoteCard from "./VoteCard";
 import BackLink from "../BackLink";
-import { getVotingConfig, isPreliminaryVotingOpen } from "@/lib/voting";
+import VotingStatus from "../components/VotingStatus";
+import { getVotingConfig, getVotingStatus } from "@/lib/voting";
 
 export default async function VotarPage() {
   const session = await getServerSession(authOptions);
@@ -13,7 +14,8 @@ export default async function VotarPage() {
   }
 
   const config = await getVotingConfig();
-  const open = isPreliminaryVotingOpen(config);
+  const status = getVotingStatus(config);
+  const open = status.preliminaryOpen;
   const userId = (session.user as any).id;
 
   const [categories, votes] = await Promise.all([
@@ -38,11 +40,15 @@ export default async function VotarPage() {
       <header className="votar-header">
         <h1>Votá las categorías, trola.</h1>
         <p>Holiii {session.user.name}, porfi, elige con sumo cuidado tu respuesta en cada categoría.</p>
-        {!open && (
-          <p className="vote-card-error" style={{ marginTop: "0.75rem" }}>
-            La votación preliminar está cerrada. Tus respuestas quedaron guardadas y ya no pueden modificarse.
-          </p>
-        )}
+        <VotingStatus
+          state={open ? "preliminary-open" : "preliminary-closed"}
+          className="voting-status-inline"
+          description={
+            open
+              ? undefined
+              : "Tus respuestas quedaron guardadas y ya no pueden modificarse. Atenta a la próxima etapa."
+          }
+        />
       </header>
 
       {categories.length === 0 ? (

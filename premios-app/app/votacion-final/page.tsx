@@ -2,8 +2,9 @@
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ensureFinalVoteSnapshot, getVotingConfig, isFinalVotingOpen } from "@/lib/voting";
+import { ensureFinalVoteSnapshot, getVotingConfig, getVotingStatus } from "@/lib/voting";
 import BackLink from "../BackLink";
+import VotingStatus from "../components/VotingStatus";
 import FinalVoteCard from "./FinalVoteCard";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,8 @@ export default async function VotacionFinalPage() {
   if (!session?.user) redirect("/login");
 
   const config = await getVotingConfig();
-  const open = isFinalVotingOpen(config);
+  const status = getVotingStatus(config);
+  const open = status.finalOpen;
   const userId = (session.user as any).id;
 
   if (open) {
@@ -46,16 +48,16 @@ export default async function VotacionFinalPage() {
       <header className="votar-header">
         <h1>Votación Final</h1>
         <p>Elegí tu opción favorita en cada categoría. Podés cambiar tu voto mientras la etapa esté habilitada.</p>
-        {!config.preliminaryEndsAt && (
-          <p className="vote-card-error" style={{ marginTop: "0.75rem" }}>
-            La votación final todavía no fue habilitada por el organizador.
-          </p>
-        )}
-        {config.preliminaryEndsAt && !open && (
-          <p className="vote-card-error" style={{ marginTop: "0.75rem" }}>
-            La votación final no está disponible en este momento.
-          </p>
-        )}
+        <VotingStatus
+          state={
+            status.finalOpen
+              ? "final-open"
+              : status.finalClosed
+                ? "final-closed"
+                : "final-not-started"
+          }
+          className="voting-status-inline"
+        />
       </header>
 
       {!open ? null : categories.length === 0 ? (

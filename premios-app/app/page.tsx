@@ -5,7 +5,8 @@ import PhotoCarousel from "./components/PhotoCarousel";
 import fs from "fs";
 import path from "path";
 import VideoGallery from "./components/VideoGallery";
-import { getVotingConfig, isFinalVotingOpen, isPreliminaryVotingOpen } from "@/lib/voting";
+import VotingStatus from "./components/VotingStatus";
+import { getVotingConfig, getVotingStatus } from "@/lib/voting";
 
 const VIDEOS = [
   { url: "https://drive.google.com/file/d/1nQmLARgFU2HavuqRThkIIO6TvlDh4SOJ/view?usp=sharing", title: "Gemelas Asesinas" },
@@ -37,9 +38,14 @@ export default async function Home() {
   const admin = isAdmin(session?.user?.email);
   const galleryPhotos = getGalleryPhotos();
   const config = await getVotingConfig();
-  const finalOpen = isFinalVotingOpen(config);
-  const preliminaryOpen = isPreliminaryVotingOpen(config);
-
+  const status = getVotingStatus(config);
+  const homeStatus = status.preliminaryOpen
+    ? "preliminary-open"
+    : status.finalOpen
+      ? "final-open"
+      : status.finalClosed
+        ? "final-closed"
+        : "preliminary-closed";
 
   return (
     <main className="home-page">
@@ -54,18 +60,17 @@ export default async function Home() {
 
           {session?.user && <p className="home-greeting">Hola, {session.user.name}</p>}
 
-          {preliminaryOpen && (
+          <VotingStatus state={homeStatus} />
+
+          {status.preliminaryOpen && (
             <a href="/votar" className="home-cta">
               Ir a votar
             </a>
           )}
-          {finalOpen && (
+          {status.finalOpen && (
             <a href="/votacion-final" className="home-cta">
               Votación Final
             </a>
-          )}
-          {!preliminaryOpen && !finalOpen && (
-            <p className="home-greeting">La votación preliminar cerró. La votación final todavía no está habilitada.</p>
           )}
 
           <div className="home-secondary">

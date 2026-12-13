@@ -40,10 +40,16 @@ export default async function AdminPage() {
         <h1>Panel del organizador</h1>
         <p>Cargá los juegos de la ceremonia y otorgá puntos a medida que se juegan.</p>
         <a href="/admin/respuestas" className="home-cta">
-          Ver respuestas de las categorías →
+          Ver respuestas de la votación preliminar →
+        </a>
+        <a href="/admin/votacion-final" className="home-cta">
+          Ver resultados de la votación final →
         </a>
         <a href="/admin/juegos" className="home-cta">
           Ver puntos por juego →
+        </a>
+        <a href="/admin/ranking" className="home-cta">
+          Ver ranking de jugadores →
         </a>
       </header>
 

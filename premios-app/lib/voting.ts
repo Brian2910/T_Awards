@@ -19,16 +19,84 @@ export async function getVotingConfig(): Promise<VotingConfigShape> {
   }
 }
 
-export function isFinalVotingOpen(config: { preliminaryEndsAt: Date | null; finalEndsAt: Date | null }, now = new Date()) {
-  if (!config.preliminaryEndsAt) return false;
-  if (now < config.preliminaryEndsAt) return false;
-  if (config.finalEndsAt && now > config.finalEndsAt) return false;
-  return true;
+export type PreliminaryVotingState = "open" | "closed";
+export type FinalVotingState = "not-started" | "open" | "closed";
+
+export type VotingStage =
+  | "preliminary-open"
+  | "preliminary-closed"
+  | "final-open"
+  | "final-closed";
+
+export interface VotingStatus {
+  stage: VotingStage;
+  preliminaryState: PreliminaryVotingState;
+  finalState: FinalVotingState;
+  preliminaryOpen: boolean;
+  preliminaryClosed: boolean;
+  finalOpen: boolean;
+  finalClosed: boolean;
 }
 
-export function isPreliminaryVotingOpen(config: { preliminaryEndsAt: Date | null; finalEndsAt: Date | null }, now = new Date()) {
-  if (config.preliminaryEndsAt && now >= config.preliminaryEndsAt) return false;
-  return true;
+// Deriva el estado de ambas etapas a partir de las fechas de VotingConfig.
+//
+// Lógica existente (se respeta):
+// - Sin cierre preliminar configurado, la preliminar está abierta.
+// - La final comienza exactamente cuando cierra la preliminar.
+// - Sin cierre final configurado, la final queda abierta hasta que se configure.
+// - El cierre final es inclusivo en el instante exacto; luego pasa a "cerrada".
+export function getVotingStatus(
+  config: { preliminaryEndsAt: Date | null; finalEndsAt: Date | null },
+  now = new Date()
+): VotingStatus {
+  const { preliminaryEndsAt, finalEndsAt } = config;
+
+  const preliminaryOpen = !preliminaryEndsAt || now < preliminaryEndsAt;
+  const preliminaryClosed = !preliminaryOpen;
+
+  // La final arranca al cerrarse la preliminar. Distinguimos "terminada"
+  // de "todavía no comenzada" para no mostrar el mensaje equivocado.
+  const finalStarted = preliminaryEndsAt != null && now >= preliminaryEndsAt;
+  const finalClosed = finalStarted && finalEndsAt != null && now > finalEndsAt;
+  const finalOpen = finalStarted && !finalClosed;
+
+  const finalState: FinalVotingState = finalClosed ? "closed" : finalOpen ? "open" : "not-started";
+
+  let stage: VotingStage;
+  if (preliminaryOpen) {
+    stage = "preliminary-open";
+  } else if (finalClosed) {
+    stage = "final-closed";
+  } else if (finalOpen) {
+    stage = "final-open";
+  } else {
+    // Preliminar cerrada y final todavía no iniciada.
+    stage = "preliminary-closed";
+  }
+
+  return {
+    stage,
+    preliminaryState: preliminaryOpen ? "open" : "closed",
+    finalState,
+    preliminaryOpen,
+    preliminaryClosed,
+    finalOpen,
+    finalClosed,
+  };
+}
+
+export function isFinalVotingOpen(
+  config: { preliminaryEndsAt: Date | null; finalEndsAt: Date | null },
+  now = new Date()
+) {
+  return getVotingStatus(config, now).finalOpen;
+}
+
+export function isPreliminaryVotingOpen(
+  config: { preliminaryEndsAt: Date | null; finalEndsAt: Date | null },
+  now = new Date()
+) {
+  return getVotingStatus(config, now).preliminaryOpen;
 }
 
 function normalizeText(value: string) {
