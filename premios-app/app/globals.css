@@ -50,11 +50,26 @@ a {
   color: var(--pink-soft);
 }
 
-.brand-logo {
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+}
+
+.brand-mark {
   display: block;
-  width: 100%;
-  max-width: 220px;
-  margin: 0 auto 0.5rem;
+  flex: none;
+}
+
+.brand-wordmark {
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
 }
 
 /* ---------- Auth (login / registro) ---------- */
@@ -1008,7 +1023,7 @@ html {
   .live-indicator.is-live .live-dot { animation: none; }
 }
 
-/* ---------- Estados de votación ---------- */
+/* ---------- Estados de votaciï¿½n ---------- */
 .voting-status {
   display: flex;
   align-items: flex-start;
@@ -1092,7 +1107,7 @@ html {
   color: var(--text-muted);
 }
 
-/* ---------- Admin: navegación entre resultados ---------- */
+/* ---------- Admin: navegaciï¿½n entre resultados ---------- */
 .admin-results-nav {
   display: flex;
   flex-wrap: wrap;
@@ -1111,7 +1126,7 @@ html {
   color: var(--text);
 }
 
-/* ---------- Admin: resultados votación final ---------- */
+/* ---------- Admin: resultados votaciï¿½n final ---------- */
 .final-results-list {
   display: flex;
   flex-direction: column;
