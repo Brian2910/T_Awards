@@ -1,4 +1,4 @@
-﻿import { getServerSession } from "next-auth";
+import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions, isAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -42,6 +42,9 @@ export default async function AdminPage() {
         <a href="/admin/respuestas" className="home-cta">
           Ver respuestas de la votación preliminar →
         </a>
+                <a href="/admin/preparar-votacion-final" className="home-cta">
+          Preparar votación final →
+        </a>
         <a href="/admin/votacion-final" className="home-cta">
           Ver resultados de la votación final →
         </a>
@@ -67,5 +70,6 @@ export default async function AdminPage() {
     </main>
   );
 }
+
 
 

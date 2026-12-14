@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ensureFinalVoteSnapshot, getVotingConfig, getVotingStatus } from "@/lib/voting";
+import { ensureFinalVoteSnapshot, getVotingConfig, getVotingStatus, isFinalOptionsPublished } from "@/lib/voting";
 import BackLink from "../BackLink";
 import VotingStatus from "../components/VotingStatus";
 import FinalVoteCard from "./FinalVoteCard";
@@ -15,7 +15,8 @@ export default async function VotacionFinalPage() {
 
   const config = await getVotingConfig();
   const status = getVotingStatus(config);
-  const open = status.finalOpen;
+  const published = isFinalOptionsPublished(config);
+  const open = status.finalOpen && published;
   const userId = (session.user as any).id;
 
   if (open) {
@@ -50,7 +51,7 @@ export default async function VotacionFinalPage() {
         <p>Elegí tu opción favorita en cada categoría. Podés cambiar tu voto mientras la etapa esté habilitada.</p>
         <VotingStatus
           state={
-            status.finalOpen
+            open
               ? "final-open"
               : status.finalClosed
                 ? "final-closed"
@@ -58,6 +59,11 @@ export default async function VotacionFinalPage() {
           }
           className="voting-status-inline"
         />
+        {status.finalOpen && !published && (
+          <p className="vote-card-desc" style={{ marginTop: "0.75rem" }}>
+            La votación final todavía no fue publicada por el administrador.
+          </p>
+        )}
       </header>
 
       {!open ? null : categories.length === 0 ? (

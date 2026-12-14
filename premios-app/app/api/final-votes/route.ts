@@ -2,7 +2,7 @@
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ensureFinalVoteSnapshot, getVotingConfig, getVotingStatus } from "@/lib/voting";
+import { ensureFinalVoteSnapshot, getVotingConfig, getVotingStatus, isFinalOptionsPublished } from "@/lib/voting";
 
 function finalVotingClosedMessage() {
   return "La votación final ya terminó. No se pueden emitir ni modificar votos.";
@@ -18,12 +18,16 @@ export async function GET() {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   }
 
-  const status = getVotingStatus(await getVotingConfig());
+  const config = await getVotingConfig();
+  const status = getVotingStatus(config);
   if (!status.finalOpen) {
     return NextResponse.json(
       { error: status.finalClosed ? finalVotingClosedMessage() : finalVotingNotStartedMessage() },
       { status: 403 }
     );
+  }
+  if (!isFinalOptionsPublished(config)) {
+    return NextResponse.json({ error: "La votación final aún no fue publicada." }, { status: 403 });
   }
 
   const votes = await prisma.finalVote.findMany({
@@ -40,12 +44,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   }
 
-  const status = getVotingStatus(await getVotingConfig());
+  const config = await getVotingConfig();
+  const status = getVotingStatus(config);
   if (!status.finalOpen) {
     return NextResponse.json(
       { error: status.finalClosed ? finalVotingClosedMessage() : finalVotingNotStartedMessage() },
       { status: 403 }
     );
+  }
+  if (!isFinalOptionsPublished(config)) {
+    return NextResponse.json({ error: "La votación final aún no fue publicada." }, { status: 403 });
   }
 
   const userId = (session.user as any).id;
@@ -74,7 +82,7 @@ export async function POST(req: Request) {
     }
   }
 
-  // Asegura snapshot (idempotente). Recomendado generarlo desde admin antes de abrir la final.
+  // No recalcula ni sobrescribe opciones publicadas manualmente.
   await ensureFinalVoteSnapshot();
 
   if (selectedOptionId) {

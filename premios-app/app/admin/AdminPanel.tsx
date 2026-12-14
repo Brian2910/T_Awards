@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 
@@ -36,6 +36,7 @@ interface Category {
 interface VotingConfigState {
   preliminaryEndsAt: string | null;
   finalEndsAt: string | null;
+  finalOptionsPublishedAt?: string | null;
 }
 
 interface Props {
@@ -73,7 +74,7 @@ export default function AdminPanel({
   const [savingConfig, setSavingConfig] = useState(false);
   const [configMessage, setConfigMessage] = useState<string | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
-  const [snapshotStatus, setSnapshotStatus] = useState<{ totalCategories: number; categoriesWithOptions: number; snapshotReady: boolean } | null>(null);
+  const [snapshotStatus, setSnapshotStatus] = useState<{ totalCategories: number; categoriesWithOptions: number; snapshotReady: boolean; published?: boolean; finalOptionsPublishedAt?: string | null } | null>(null);
   const [snapshotLoading, setSnapshotLoading] = useState(false);
   const [snapshotMessage, setSnapshotMessage] = useState<string | null>(null);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
@@ -345,6 +346,8 @@ async function handleDeleteCategory(cat: Category, force = false) {
       totalCategories: data.totalCategories ?? 0,
       categoriesWithOptions: data.categoriesWithOptions ?? 0,
       snapshotReady: Boolean(data.snapshotReady),
+      published: Boolean(data.published),
+      finalOptionsPublishedAt: data.finalOptionsPublishedAt ?? null,
     });
   }
 
@@ -364,8 +367,10 @@ async function handleDeleteCategory(cat: Category, force = false) {
       totalCategories: data.totalCategories ?? 0,
       categoriesWithOptions: data.categoriesWithOptions ?? 0,
       snapshotReady: Boolean(data.snapshotReady),
+      published: Boolean(data.published),
+      finalOptionsPublishedAt: data.finalOptionsPublishedAt ?? null,
     });
-    setSnapshotMessage("Snapshot de opciones finales generado. Las opciones no cambiarán aunque se editen respuestas preliminares.");
+    setSnapshotMessage("Snapshot automático generado (borrador). Podés ajustarlo en \"Preparar Votación Final\" antes de publicar.");
   }
 
   async function handleSaveVotingConfig(e: React.FormEvent) {
@@ -407,12 +412,13 @@ async function handleDeleteCategory(cat: Category, force = false) {
         <p className="vote-card-desc" style={{ marginBottom: "0.75rem" }}>
           La votación final se habilita cuando termina la preliminar. Al iniciar la final, las respuestas preliminares se congelan (no se pueden editar ni reemplazar archivos).
         </p>
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
           <span className="final-vote-badge">Preliminar: {preliminaryClosed ? "cerrada / congelada" : "abierta"}</span>
           <span className="final-vote-badge">Final: {finalOpen ? "abierta" : preliminaryClosed && finalClosed ? "cerrada" : "no habilitada"}</span>
           {snapshotStatus && (
-            <span className="final-vote-badge">Snapshot: {snapshotStatus.categoriesWithOptions}/{snapshotStatus.totalCategories} categorías</span>
+            <span className="final-vote-badge">Opciones: {snapshotStatus.categoriesWithOptions}/{snapshotStatus.totalCategories} categorías</span>
           )}
+          <span className="final-vote-badge">Publicación: {snapshotStatus?.published ? "publicada" : "borrador"}</span>
         </div>
         <form onSubmit={handleSaveVotingConfig} className="admin-form">
           <label>
@@ -431,16 +437,17 @@ async function handleDeleteCategory(cat: Category, force = false) {
               onChange={(e) => setVotingConfig({ ...votingConfig, finalEndsAt: e.target.value ? new Date(e.target.value).toISOString() : null })}
             />
           </label>
-          <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
+                    <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
             <button type="submit" disabled={savingConfig}>{savingConfig ? "Guardando..." : "Guardar etapas"}</button>
-            <button type="button" onClick={handleGenerateSnapshot} disabled={snapshotLoading}>
-              {snapshotLoading ? "Generando..." : "Generar snapshot de opciones"}
+            <button type="button" className="vote-card-edit-link" onClick={handleGenerateSnapshot} disabled={snapshotLoading || snapshotStatus?.published}>
+              {snapshotLoading ? "Generando..." : "Generar borrador automático"}
             </button>
+            <button type="button" className="vote-card-edit-link" onClick={() => { window.location.assign("/admin/preparar-votacion-final"); }}>Preparar Votación Final</button>
             <button type="button" className="vote-card-edit-link" onClick={() => void loadSnapshotStatus()}>Actualizar estado</button>
           </div>
         </form>
-        <p className="vote-card-desc" style={{ marginTop: "0.75rem" }}>
-          Recomendado: generá el snapshot antes de que llegue el cierre preliminar. El snapshot se crea una sola vez por categoría y no cambia aunque se modifiquen datos preliminares.
+                <p className="vote-card-desc" style={{ marginTop: "0.75rem" }}>
+          Recomendado: generá un borrador automático y luego ajustalo manualmente en "Preparar Votación Final". Una vez publicada, la final usa exclusivamente esas opciones y no se recalculan.
         </p>
         {(configError || configMessage) && (
           <p className={configError ? "vote-card-error" : "profile-message"}>{configError ?? configMessage}</p>
@@ -681,5 +688,20 @@ async function handleDeleteCategory(cat: Category, force = false) {
     </div>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 

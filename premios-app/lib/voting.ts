@@ -4,6 +4,7 @@ export type VotingConfigShape = {
   id: string;
   preliminaryEndsAt: Date | null;
   finalEndsAt: Date | null;
+  finalOptionsPublishedAt: Date | null;
   updatedAt: Date;
 };
 
@@ -11,11 +12,11 @@ export async function getVotingConfig(): Promise<VotingConfigShape> {
   try {
     const config = await prisma.votingConfig.findUnique({ where: { id: "default" } });
     return (
-      config ?? { id: "default", preliminaryEndsAt: null, finalEndsAt: null, updatedAt: new Date(0) }
+      config ?? { id: "default", preliminaryEndsAt: null, finalEndsAt: null, finalOptionsPublishedAt: null, updatedAt: new Date(0) }
     );
   } catch {
     // Si la tabla aún no existe (migración pendiente), no romper la app.
-    return { id: "default", preliminaryEndsAt: null, finalEndsAt: null, updatedAt: new Date(0) };
+    return { id: "default", preliminaryEndsAt: null, finalEndsAt: null, finalOptionsPublishedAt: null, updatedAt: new Date(0) };
   }
 }
 
@@ -38,13 +39,6 @@ export interface VotingStatus {
   finalClosed: boolean;
 }
 
-// Deriva el estado de ambas etapas a partir de las fechas de VotingConfig.
-//
-// Lógica existente (se respeta):
-// - Sin cierre preliminar configurado, la preliminar está abierta.
-// - La final comienza exactamente cuando cierra la preliminar.
-// - Sin cierre final configurado, la final queda abierta hasta que se configure.
-// - El cierre final es inclusivo en el instante exacto; luego pasa a "cerrada".
 export function getVotingStatus(
   config: { preliminaryEndsAt: Date | null; finalEndsAt: Date | null },
   now = new Date()
@@ -54,8 +48,6 @@ export function getVotingStatus(
   const preliminaryOpen = !preliminaryEndsAt || now < preliminaryEndsAt;
   const preliminaryClosed = !preliminaryOpen;
 
-  // La final arranca al cerrarse la preliminar. Distinguimos "terminada"
-  // de "todavía no comenzada" para no mostrar el mensaje equivocado.
   const finalStarted = preliminaryEndsAt != null && now >= preliminaryEndsAt;
   const finalClosed = finalStarted && finalEndsAt != null && now > finalEndsAt;
   const finalOpen = finalStarted && !finalClosed;
@@ -70,7 +62,6 @@ export function getVotingStatus(
   } else if (finalOpen) {
     stage = "final-open";
   } else {
-    // Preliminar cerrada y final todavía no iniciada.
     stage = "preliminary-closed";
   }
 
@@ -113,7 +104,6 @@ type RankedFile = { key: string; fileUrl: string; sourceVoteId: string; count: n
 function rankTopText(valuesByUser: string[][], limit = 3): RankedText[] {
   const map = new Map<string, RankedText>();
   for (const userValues of valuesByUser) {
-    // Dedupe dentro del mismo usuario para no inflar artificialmente (relevante en TEXT3).
     const seenUser = new Set<string>();
     for (const raw of userValues) {
       const shown = displayText(raw ?? "");
@@ -136,7 +126,7 @@ function rankTopFiles(filesByUser: { fileUrl: string; sourceVoteId: string }[], 
   for (const item of filesByUser) {
     const fileUrl = (item.fileUrl ?? "").trim();
     if (!fileUrl) continue;
-    const key = fileUrl; // el recurso/URL identifica la propuesta
+    const key = fileUrl;
     const prev = map.get(key);
     if (prev) prev.count += 1;
     else map.set(key, { key, fileUrl, sourceVoteId: item.sourceVoteId, count: 1 });
@@ -146,11 +136,14 @@ function rankTopFiles(filesByUser: { fileUrl: string; sourceVoteId: string }[], 
     .slice(0, limit);
 }
 
-// Genera la instantánea de opciones finales UNA sola vez por categoría.
-// Una vez creada, no se recalcula (las respuestas preliminares quedan congeladas al iniciar la final).
-// Criterio: se cuentan propuestas (TEXT3: se deduplica por usuario para no inflar). Se eligen las 3 más propuestas.
-// Empate determinista: mayor cantidad, luego orden alfabético normalizado (es).
+export function isFinalOptionsPublished(config: { finalOptionsPublishedAt: Date | null }) {
+  return config.finalOptionsPublishedAt != null;
+}
+
 export async function ensureFinalVoteSnapshot() {
+  const config = await getVotingConfig();
+  if (isFinalOptionsPublished(config)) return;
+
   const categories = await prisma.category.findMany({
     orderBy: { order: "asc" },
     include: {
@@ -169,7 +162,7 @@ export async function ensureFinalVoteSnapshot() {
       const ranked = rankTopText(category.votes.map((v) => [v.textAnswer ?? ""]));
       if (ranked.length === 0) continue;
       await prisma.finalVoteOption.createMany({
-        data: ranked.map((r, i) => ({ categoryId: category.id, textValue: r.textValue, sortOrder: i })),
+        data: ranked.map((r, i) => ({ categoryId: category.id, textValue: r.textValue, sortOrder: i, proposalCount: r.count, isManual: false })),
         skipDuplicates: true,
       });
       continue;
@@ -179,13 +172,12 @@ export async function ensureFinalVoteSnapshot() {
       const ranked = rankTopText(category.votes.map((v) => [v.textAnswer ?? "", v.textAnswer2 ?? "", v.textAnswer3 ?? ""]));
       if (ranked.length === 0) continue;
       await prisma.finalVoteOption.createMany({
-        data: ranked.map((r, i) => ({ categoryId: category.id, textValue: r.textValue, sortOrder: i })),
+        data: ranked.map((r, i) => ({ categoryId: category.id, textValue: r.textValue, sortOrder: i, proposalCount: r.count, isManual: false })),
         skipDuplicates: true,
       });
       continue;
     }
 
-    // PHOTO / AUDIO: agrupa por recurso (fileUrl) y toma las 3 más propuestas.
     const ranked = rankTopFiles(
       category.votes.filter((v) => v.fileUrl).map((v) => ({ fileUrl: v.fileUrl as string, sourceVoteId: v.id }))
     );
@@ -196,6 +188,8 @@ export async function ensureFinalVoteSnapshot() {
         sourceVoteId: r.sourceVoteId,
         fileUrl: r.fileUrl,
         sortOrder: i,
+        proposalCount: r.count,
+        isManual: false,
       })),
       skipDuplicates: true,
     });

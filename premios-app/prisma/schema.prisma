@@ -55,18 +55,20 @@ model Vote {
   category           Category          @relation(fields: [categoryId], references: [id])
   sourceFinalOptions FinalVoteOption[]
 
-  // Un usuario solo puede votar una vez por categoría
+  // Un usuario solo puede votar una vez por categorÃ­a
   @@unique([userId, categoryId])
 }
 
 model FinalVoteOption {
-  id           String   @id @default(cuid())
-  categoryId   String
-  sourceVoteId String?
-  textValue    String?
-  fileUrl      String?
-  sortOrder    Int      @default(0)
-  createdAt    DateTime @default(now())
+  id            String   @id @default(cuid())
+  categoryId    String
+  sourceVoteId  String?
+  textValue     String?
+  fileUrl       String?
+  sortOrder     Int      @default(0)
+  proposalCount Int      @default(0)
+  isManual      Boolean  @default(false)
+  createdAt     DateTime @default(now())
 
   category   Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   sourceVote Vote?       @relation(fields: [sourceVoteId], references: [id], onDelete: SetNull)
@@ -92,10 +94,11 @@ model FinalVote {
 }
 
 model VotingConfig {
-  id                 String    @id @default("default")
-  preliminaryEndsAt  DateTime?
-  finalEndsAt        DateTime?
-  updatedAt          DateTime  @updatedAt
+  id                    String    @id @default("default")
+  preliminaryEndsAt     DateTime?
+  finalEndsAt           DateTime?
+  finalOptionsPublishedAt DateTime?
+  updatedAt             DateTime  @updatedAt
 }
 
 model Game {
@@ -119,3 +122,4 @@ model PointTransaction {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   game Game? @relation(fields: [gameId], references: [id])
 }
+
