@@ -4,7 +4,6 @@ import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import BackLink from "../BackLink";
-import BrandLogo from "../components/BrandLogo";
 
 export default function RegistroPage() {
   const router = useRouter();
@@ -53,7 +52,7 @@ export default function RegistroPage() {
       <div className="auth-wrap">
         <BackLink href="/" label="Inicio" />
         <form className="auth-form" onSubmit={handleSubmit}>
-        <BrandLogo />
+        <img src="/trolas-awards-logo.png" alt="Trolas Awards" className="brand-logo" />
         <p className="auth-subtitle">Creá tu cuenta para votar en las categorías de la ceremonia.</p>
 
         <label>

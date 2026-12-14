@@ -1,7 +1,6 @@
 import { getServerSession } from "next-auth";
 import { authOptions, isAdmin } from "@/lib/auth";
 import SignOutButton from "./SignOutButton";
-import BrandLogo from "./components/BrandLogo";
 import PhotoCarousel from "./components/PhotoCarousel";
 import fs from "fs";
 import path from "path";
@@ -52,7 +51,7 @@ export default async function Home() {
     <main className="home-page">
       <section className="home-hero">
         <div className="home-content">
-          <BrandLogo />
+          <img src="/trolas-awards-logo.png" alt="Trolas Awards" className="brand-logo" />
 
           <p className="home-tagline">
             Elegí a tus favoritos en cada categoría. Necesitás una cuenta para votar,
