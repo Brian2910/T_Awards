@@ -175,6 +175,14 @@ a {
   flex-direction: column;
   align-items: center;
   gap: 1.5rem;
+  position: relative;
+  top: 30px;
+}
+
+@media (max-width: 700px) {
+  .home-content {
+    top: 26px;
+  }
 }
 
 .home-tagline {
