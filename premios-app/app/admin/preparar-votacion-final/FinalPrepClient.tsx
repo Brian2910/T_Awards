@@ -232,7 +232,7 @@ export default function FinalPrepClient() {
                       const already = currentDraft.some((o) => o.fileUrl === p.fileUrl);
                       return (
                         <div key={p.key} className={`final-prep-media ${isExcluded ? "is-excluded" : ""}`}>
-                          {selected.type === "PHOTO" ? <img src={p.fileUrl} alt="Propuesta" className="final-prep-media-thumb" loading="lazy" /> : <audio controls preload="none" src={p.fileUrl} className="final-results-audio" />}
+                          {selected.type === "PHOTO" ? <img src={p.fileUrl} alt="Propuesta" className="final-prep-media-thumb" loading="lazy" decoding="async" style={{ objectFit: "contain", background: "rgba(0,0,0,0.12)" }} /> : <audio controls preload="none" src={p.fileUrl} className="final-results-audio" />}
                           <div className="final-prep-media-meta">
                             <span className="final-prep-count">{p.count} propuesta(s)</span>
                             <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
@@ -259,7 +259,11 @@ export default function FinalPrepClient() {
                             <input value={o.textValue ?? ""} onChange={(e) => updateOptionName(idx, e.target.value)} disabled={locked || !data.preliminaryClosed} />
                           ) : (
                             <div className="final-prep-option-media">
-                              {selected.type === "PHOTO" ? <img src={o.fileUrl ?? ""} alt="Opción" className="final-prep-media-thumb" loading="lazy" /> : <audio controls preload="none" src={o.fileUrl ?? ""} className="final-results-audio" />}
+                              {selected.type === "PHOTO" ? (
+                                <img src={o.fileUrl ?? ""} alt="Opción" className="final-prep-media-thumb" loading="lazy" decoding="async" style={{ objectFit: "contain", background: "rgba(0,0,0,0.12)" }} />
+                              ) : (
+                                <audio controls preload="none" src={o.fileUrl ?? ""} className="final-results-audio" />
+                              )}
                             </div>
                           )}
                         </div>
@@ -301,7 +305,7 @@ export default function FinalPrepClient() {
                     {(c.type === "TEXT" || c.type === "TEXT3") ? (
                       <div className="final-text-options">{opts.length === 0 ? <p className="respuestas-empty">Sin opciones.</p> : opts.map((o, i) => <div key={i} className="final-text-option"><span className="final-option-label">{o.textValue}</span></div>)}</div>
                     ) : c.type === "PHOTO" ? (
-                      <div className="final-photo-grid">{opts.length === 0 ? <p className="respuestas-empty">Sin opciones.</p> : opts.map((o, i) => <div key={i} className="final-photo-option"><img src={o.fileUrl ?? ""} alt="Opción" className="final-photo-img" loading="lazy" /></div>)}</div>
+                      <div className="final-photo-grid">{opts.length === 0 ? <p className="respuestas-empty">Sin opciones.</p> : opts.map((o, i) => <div key={i} className="final-photo-option"><img src={o.fileUrl ?? ""} alt="Opción" className="final-photo-img" loading="lazy" decoding="async" style={{ objectFit: "contain", background: "rgba(0,0,0,0.12)" }} /></div>)}</div>
                     ) : (
                       <div className="final-audio-list">{opts.length === 0 ? <p className="respuestas-empty">Sin opciones.</p> : opts.map((o, i) => <div key={i} className="final-audio-option"><div className="final-audio-top"><span className="final-audio-label">Opción {i + 1}</span></div><audio controls preload="none" src={o.fileUrl ?? ""} className="final-audio-player" /></div>)}</div>
                     )}

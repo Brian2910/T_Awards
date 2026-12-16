@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { authOptions, isAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import BackLink from "../../BackLink";
+import { isStickerCategory } from "@/lib/media";
 
 export default async function RespuestasPage() {
   const session = await getServerSession(authOptions);
@@ -65,13 +66,41 @@ export default async function RespuestasPage() {
                         <li>{v.textAnswer3}</li>
                       </ul>
                     ) : c.type === "PHOTO" ? (
-                      <a href={v.fileUrl ?? "#"} target="_blank" rel="noreferrer">
-                        Ver foto
-                      </a>
+                      v.fileUrl ? (
+                        <div style={{ marginTop: "0.5rem" }}>
+                          <a href={v.fileUrl} target="_blank" rel="noreferrer">
+                            <img
+                              src={v.fileUrl}
+                              alt={`Respuesta de ${v.user.name} en ${c.name}`}
+                              loading="lazy"
+                              decoding="async"
+                              style={{
+                                width: isStickerCategory(c) ? 140 : 220,
+                                maxWidth: "100%",
+                                height: "auto",
+                                borderRadius: 10,
+                                border: "1px solid rgba(255,255,255,0.08)",
+                                background: "rgba(0,0,0,0.12)",
+                                display: "block",
+                              }}
+                            />
+                          </a>
+                          <a href={v.fileUrl} target="_blank" rel="noreferrer" style={{ fontSize: "0.8rem" }}>
+                            Abrir original
+                          </a>
+                        </div>
+                      ) : (
+                        <span>Sin archivo</span>
+                      )
+                    ) : v.fileUrl ? (
+                      <div style={{ marginTop: "0.35rem" }}>
+                        <audio controls preload="none" src={v.fileUrl} style={{ width: "100%", maxWidth: 420 }} />
+                        <a href={v.fileUrl} target="_blank" rel="noreferrer" style={{ fontSize: "0.8rem" }}>
+                          Abrir audio
+                        </a>
+                      </div>
                     ) : (
-                      <a href={v.fileUrl ?? "#"} target="_blank" rel="noreferrer">
-                        Escuchar audio
-                      </a>
+                      <span>Sin archivo</span>
                     )}
                   </li>
                 ))}

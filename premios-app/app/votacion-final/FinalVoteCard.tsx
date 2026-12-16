@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { isStickerCategory } from "@/lib/media";
 
 type CategoryType = "TEXT" | "TEXT3" | "PHOTO" | "AUDIO";
 
@@ -32,6 +33,7 @@ export default function FinalVoteCard({
   const [error, setError] = useState<string | null>(null);
 
   const hasVote = Boolean(selectedOptionId || selectedText);
+  const isSticker = type === "PHOTO" && isStickerCategory({ name });
 
   async function saveVote(payload: { selectedOptionId?: string | null; selectedText?: string | null }) {
     const prev = { selectedOptionId, selectedText };
@@ -124,7 +126,7 @@ export default function FinalVoteCard({
                     disabled={status === "saving"}
                     aria-pressed={selected}
                   >
-                    <img src={opt.fileUrl} alt="Opción de foto" className="final-photo-img" loading="lazy" />
+                    <img src={opt.fileUrl} alt="Opción de foto" className="final-photo-img" loading="lazy" decoding="async" style={{ objectFit: isSticker ? "contain" : "cover", background: "rgba(0,0,0,0.12)" }} />
                     {selected && <span className="final-photo-check">✓</span>}
                   </button>
                 );

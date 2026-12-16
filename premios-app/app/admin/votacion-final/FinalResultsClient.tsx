@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { FinalResultsCategory, FinalResultsOption, FinalResultsVote } from "@/lib/final-results";
 import Avatar from "../../components/Avatar";
+import { isStickerCategory } from "@/lib/media";
 
 const TYPE_LABEL: Record<FinalResultsCategory["type"], string> = {
   TEXT: "Texto",
@@ -26,9 +27,10 @@ function optionLabel(category: FinalResultsCategory, option: FinalResultsOption)
 
 function OptionMedia({ category, option }: { category: FinalResultsCategory; option: FinalResultsOption }) {
   if (category.type === "PHOTO" && option.fileUrl) {
+    const sticker = isStickerCategory(category);
     return (
       <a href={option.fileUrl} target="_blank" rel="noreferrer" className="final-results-thumb-link">
-        <img src={option.fileUrl} alt={optionLabel(category, option)} className="final-results-thumb" loading="lazy" />
+        <img src={option.fileUrl} alt={optionLabel(category, option)} className="final-results-thumb" loading="lazy" decoding="async" style={{ objectFit: sticker ? "contain" : "cover", background: "rgba(0,0,0,0.12)" }} />
       </a>
     );
   }
@@ -42,9 +44,10 @@ function OptionMedia({ category, option }: { category: FinalResultsCategory; opt
 
 function VoteChoice({ category, vote }: { category: FinalResultsCategory; vote: FinalResultsVote }) {
   if (category.type === "PHOTO") {
+    const sticker = isStickerCategory(category);
     return vote.choiceFileUrl ? (
       <a href={vote.choiceFileUrl} target="_blank" rel="noreferrer" className="final-results-choice-media">
-        <img src={vote.choiceFileUrl} alt={vote.choiceLabel ?? "Foto elegida"} className="final-results-vote-photo" loading="lazy" />
+        <img src={vote.choiceFileUrl} alt={vote.choiceLabel ?? "Foto elegida"} className="final-results-vote-photo" loading="lazy" decoding="async" style={{ objectFit: sticker ? "contain" : "cover", background: "rgba(0,0,0,0.12)" }} />
         <span>{vote.choiceLabel ?? "Ver foto"}</span>
       </a>
     ) : (

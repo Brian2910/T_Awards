@@ -4,6 +4,7 @@ import { put } from "@vercel/blob";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getVotingConfig, isPreliminaryVotingOpen } from "@/lib/voting";
+import { isStickerCategory, stickerFileName, validateStickerImageFile } from "@/lib/media";
 
 // GET /api/votes -> votos ya emitidos por el usuario logueado, con el contenido
 export async function GET() {
@@ -65,8 +66,24 @@ export async function POST(req: Request) {
 
   let fileUrl: string | undefined;
   if (file && !isTextType) {
-    const blob = await put(`votes/${userId}/${categoryId}-${file.name}`, file, { access: "public" });
-    fileUrl = blob.url;
+    if (isStickerCategory(category)) {
+      if (file.size <= 0) {
+        return NextResponse.json({ error: "El archivo está vacío." }, { status: 400 });
+      }
+      const valid = await validateStickerImageFile(file);
+      if (!valid.ok) {
+        return NextResponse.json({ error: valid.error }, { status: 400 });
+      }
+      const safeName = stickerFileName(file.name, valid.sniffed);
+      const blob = await put(`votes/${userId}/${categoryId}-${Date.now()}-${safeName}`, file, {
+        access: "public",
+        contentType: valid.sniffed.mime,
+      });
+      fileUrl = blob.url;
+    } else {
+      const blob = await put(`votes/${userId}/${categoryId}-${file.name}`, file, { access: "public" });
+      fileUrl = blob.url;
+    }
   }
 
   if (category.type === "TEXT" && !textAnswer) {
@@ -132,8 +149,24 @@ export async function PUT(req: Request) {
 
   let fileUrl = existing.fileUrl ?? undefined;
   if (file && !isTextType) {
-    const blob = await put(`votes/${userId}/${categoryId}-${file.name}`, file, { access: "public" });
-    fileUrl = blob.url;
+    if (isStickerCategory(category)) {
+      if (file.size <= 0) {
+        return NextResponse.json({ error: "El archivo está vacío." }, { status: 400 });
+      }
+      const valid = await validateStickerImageFile(file);
+      if (!valid.ok) {
+        return NextResponse.json({ error: valid.error }, { status: 400 });
+      }
+      const safeName = stickerFileName(file.name, valid.sniffed);
+      const blob = await put(`votes/${userId}/${categoryId}-${Date.now()}-${safeName}`, file, {
+        access: "public",
+        contentType: valid.sniffed.mime,
+      });
+      fileUrl = blob.url;
+    } else {
+      const blob = await put(`votes/${userId}/${categoryId}-${file.name}`, file, { access: "public" });
+      fileUrl = blob.url;
+    }
   }
 
   if (category.type === "TEXT" && !textAnswer) {

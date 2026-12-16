@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isStickerCategory } from "@/lib/media";
 
 type CategoryType = "TEXT" | "TEXT3" | "PHOTO" | "AUDIO";
 
@@ -40,6 +41,10 @@ export default function VoteCard({ categoryId, name, description, type, existing
   const [error, setError] = useState<string | null>(null);
 
   const isFileType = type === "PHOTO" || type === "AUDIO";
+  const isSticker = type === "PHOTO" && isStickerCategory({ name });
+  // Para "Mejor sticker" no se usa `accept`: en Windows puede ocultar .webp/.gif.
+  // La validación real del tipo se hace en backend por contenido (bytes).
+  const fileAccept = type === "AUDIO" ? "audio/*" : isSticker ? undefined : "image/*";
   const showForm = !readOnly && (editing || (!hasVote && open));
   const showReadOnly = readOnly && open && hasVote;
 
@@ -148,7 +153,20 @@ export default function VoteCard({ categoryId, name, description, type, existing
           )}
           {isFileType && currentFileUrl && (
             type === "PHOTO" ? (
-              <img src={currentFileUrl} alt="Tu respuesta" style={{ width: "100%", borderRadius: 10 }} />
+              <img
+                src={currentFileUrl}
+                alt="Tu respuesta"
+                loading="lazy"
+                decoding="async"
+                style={{
+                  width: "100%",
+                  borderRadius: 10,
+                  height: "auto",
+                  objectFit: isSticker ? "contain" : "cover",
+                  background: "rgba(0,0,0,0.12)",
+                  maxHeight: isSticker ? 320 : undefined,
+                }}
+              />
             ) : (
               <audio controls preload="none" src={currentFileUrl} style={{ width: "100%" }} />
             )
@@ -209,9 +227,14 @@ export default function VoteCard({ categoryId, name, description, type, existing
                     (subí uno nuevo solo si querés reemplazarlo)
                   </p>
                 )}
+                {isSticker && (
+                  <p className="vote-card-desc" style={{ margin: 0, fontSize: "0.85rem" }}>
+                    Acepta imágenes y stickers (incluye WebP estático/animado y GIF).
+                  </p>
+                )}
                 <input
                   type="file"
-                  accept={type === "PHOTO" ? "image/*" : "audio/*"}
+                  accept={fileAccept}
                   onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                   required={!editing}
                 />
