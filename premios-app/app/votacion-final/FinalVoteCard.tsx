@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isStickerCategory } from "@/lib/media";
 
 type CategoryType = "TEXT" | "TEXT3" | "PHOTO" | "AUDIO";
@@ -31,9 +31,25 @@ export default function FinalVoteCard({
   const [selectedText, setSelectedText] = useState<string | null>(existingVote?.selectedText ?? null);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
+  const [zoomed, setZoomed] = useState<{ url: string; alt: string } | null>(null);
 
   const hasVote = Boolean(selectedOptionId || selectedText);
   const isSticker = type === "PHOTO" && isStickerCategory({ name });
+
+  useEffect(() => {
+    if (!zoomed) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setZoomed(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [zoomed]);
+
 
   async function saveVote(payload: { selectedOptionId?: string | null; selectedText?: string | null }) {
     const prev = { selectedOptionId, selectedText };
@@ -75,6 +91,14 @@ export default function FinalVoteCard({
     void saveVote({ selectedOptionId: optionId, selectedText: null });
   }
 
+  function unselectFile() {
+    setSelectedOptionId(null);
+    setSelectedText(null);
+    setStatus("idle");
+    setError(null);
+  }
+
+
   return (
     <div className={`vote-card final-vote-card ${hasVote ? "final-vote-card-done" : ""}`}>
       <div className="vote-card-header" style={{ cursor: "default" }}>
@@ -113,27 +137,47 @@ export default function FinalVoteCard({
         {type === "PHOTO" && (
           <div className="final-photo-grid">
             {fileOptions.length === 0 ? (
-              <p className="respuestas-empty">No hay fotos disponibles.</p>
+              <p className="respuestas-empty">No hay imágenes disponibles.</p>
             ) : (
-              fileOptions.map((opt) => {
+              fileOptions.map((opt, idx) => {
                 const selected = selectedOptionId === opt.id;
+                const alt = `Opción ${idx + 1} de ${name}`;
                 return (
-                  <button
+                  <div
                     key={opt.id}
-                    type="button"
-                    className={`final-photo-option ${selected ? "final-option-selected" : ""}`}
-                    onClick={() => selectFile(opt.id)}
-                    disabled={status === "saving"}
-                    aria-pressed={selected}
+                    className={`final-photo-option ${selected ? "final-option-selected" : ""} ${isSticker ? "final-photo-option-sticker" : ""}`}
                   >
-                    <img src={opt.fileUrl} alt="Opción de foto" className="final-photo-img" loading="lazy" decoding="async" style={{ objectFit: isSticker ? "contain" : "cover", background: "rgba(0,0,0,0.12)" }} />
-                    {selected && <span className="final-photo-check">✓</span>}
-                  </button>
+                    <button
+                      type="button"
+                      className="final-photo-zoom"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setZoomed({ url: opt.fileUrl, alt });
+                      }}
+                      aria-label={`Ampliar ${alt}`}
+                    >
+                      <img src={opt.fileUrl} alt={alt} className="final-photo-img" loading="lazy" decoding="async" style={{ objectFit: isSticker ? "contain" : "cover", background: "rgba(0,0,0,0.12)" }} />
+                    </button>
+                    <label
+                      className="final-photo-checkbox"
+                      onClick={(event) => event.stopPropagation()}
+                      aria-label={`Seleccionar ${alt}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={() => (selected ? unselectFile() : selectFile(opt.id))}
+                        disabled={status === "saving"}
+                        aria-label={`Seleccionar ${alt}`}
+                      />
+                    </label>
+                  </div>
                 );
               })
             )}
           </div>
         )}
+
 
         {type === "AUDIO" && (
           <div className="final-audio-list">
@@ -170,6 +214,35 @@ export default function FinalVoteCard({
           {status === "error" && <span className="vote-card-error">{error}</span>}
         </div>
       </div>
+
+      {zoomed && (
+        <div
+          className="final-image-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Imagen ampliada"
+          onClick={() => setZoomed(null)}
+        >
+          <button
+            type="button"
+            className="final-image-lightbox-close"
+            aria-label="Cerrar imagen ampliada"
+            onClick={(event) => {
+              event.stopPropagation();
+              setZoomed(null);
+            }}
+          >
+            ×
+          </button>
+          <img
+            src={zoomed.url}
+            alt={zoomed.alt}
+            className="final-image-lightbox-img"
+            onClick={(event) => event.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 }
+
