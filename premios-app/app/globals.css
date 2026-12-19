@@ -1424,6 +1424,9 @@ html {
 .final-prep-option-main input { width: 100%; }
 .final-prep-option-media { min-width: 0; }
 .final-prep-option-meta { margin-top: 0.6rem; display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.final-prep-correction { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.4rem; }
+.final-prep-correction-input { padding: 0.4rem 0.55rem; border: 1px solid var(--surface-line); background: rgba(0, 0, 0, 0.18); color: var(--text); border-radius: 8px; font-size: 0.85rem; font-family: inherit; }
+
 @media (max-width: 980px) {
   .final-prep-layout { grid-template-columns: 1fr; }
   .final-prep-sidebar { position: static; }

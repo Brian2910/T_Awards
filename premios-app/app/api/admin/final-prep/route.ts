@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth";
 import { authOptions, isAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ensureFinalVoteSnapshot, getVotingConfig, getVotingStatus, isFinalOptionsPublished } from "@/lib/voting";
+import { finalOptionTextKey, normalizeFinalOptionText } from "@/lib/final-options";
+
 
 type DraftOptionInput = {
   textValue?: string | null;
@@ -12,13 +14,6 @@ type DraftOptionInput = {
   isManual?: boolean;
 };
 
-function normText(v: string) {
-  return v.trim().replace(/\s+/g, " ");
-}
-
-function textKey(v: string) {
-  return normText(v).toLocaleLowerCase("es");
-}
 
 function buildTextProposals(votes: { textAnswer: string | null; textAnswer2: string | null; textAnswer3: string | null }[], isText3: boolean) {
   const map = new Map<string, { key: string; textValue: string; count: number }>();
@@ -26,9 +21,9 @@ function buildTextProposals(votes: { textAnswer: string | null; textAnswer2: str
     const vals = isText3 ? [v.textAnswer, v.textAnswer2, v.textAnswer3] : [v.textAnswer];
     const seen = new Set<string>();
     for (const raw of vals) {
-      const t = normText(raw ?? "");
+      const t = normalizeFinalOptionText(raw ?? "");
       if (!t) continue;
-      const k = textKey(t);
+      const k = finalOptionTextKey(t);
       if (seen.has(k)) continue;
       seen.add(k);
       const prev = map.get(k);
@@ -127,7 +122,7 @@ export async function POST(req: Request) {
 
   const isText = category.type === "TEXT" || category.type === "TEXT3";
   const cleaned = optionsInput.map((o, i) => {
-    const textValue = typeof o.textValue === "string" ? normText(o.textValue) : null;
+    const textValue = typeof o.textValue === "string" ? normalizeFinalOptionText(o.textValue) : null;
     const fileUrl = typeof o.fileUrl === "string" ? o.fileUrl.trim() : null;
     const sourceVoteId = typeof o.sourceVoteId === "string" ? o.sourceVoteId : null;
     const proposalCount = Number.isFinite(o.proposalCount) ? Math.max(0, Math.floor(Number(o.proposalCount))) : 0;
@@ -145,7 +140,7 @@ export async function POST(req: Request) {
 
   const seen = new Set<string>();
   for (const o of cleaned) {
-    const k = isText ? `t:${textKey(o.textValue || "")}` : `f:${o.fileUrl}`;
+    const k = isText ? `t:${finalOptionTextKey(o.textValue || "")}` : `f:${o.fileUrl}`;
     if (seen.has(k)) return NextResponse.json({ error: "Hay opciones duplicadas en esta categoría." }, { status: 400 });
     seen.add(k);
   }

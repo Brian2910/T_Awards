@@ -39,6 +39,10 @@ export default function FinalPrepClient() {
   const [message, setMessage] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
+  const [correctingOptionId, setCorrectingOptionId] = useState<string | null>(null);
+  const [correctionName, setCorrectionName] = useState("");
+  const [correcting, setCorrecting] = useState(false);
+
 
   async function load(selectId?: string | null) {
     setLoading(true);
@@ -74,6 +78,8 @@ export default function FinalPrepClient() {
   const currentExcluded = selected ? (excluded[selected.id] ?? {}) : {};
   const published = Boolean(data?.published);
   const locked = published || (selected?.finalVotesCount ?? 0) > 0;
+  const canCorrectPublished = published && (selected?.finalVotesCount ?? 0) === 0;
+
 
   function setDraftFor(catId: string, next: DraftOption[]) { setDrafts((p) => ({ ...p, [catId]: next })); }
   function togglePick(key: string) { setPicked((p) => ({ ...p, [key]: !p[key] })); }
@@ -126,6 +132,39 @@ export default function FinalPrepClient() {
     if (!res.ok) { setLocalError(d.error ?? "No se pudo guardar el borrador."); return; }
     setMessage("Borrador guardado.");
     await load(selected.id);
+  }
+
+  async function renamePublishedOption(optionId: string) {
+    if (!selected) return;
+    const name = normText(correctionName);
+    if (!name) { setLocalError("El nombre de la opción no puede estar vacío."); return; }
+    const categoryId = selected.id;
+    setCorrecting(true); setLocalError(null); setMessage(null);
+    const res = await fetch(`/api/admin/final-prep/options/${encodeURIComponent(optionId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ textValue: name }),
+    });
+    setCorrecting(false);
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setLocalError(d.error ?? "No se pudo corregir el nombre de la opción."); return; }
+    setCorrectingOptionId(null); setCorrectionName("");
+    setMessage("Nombre de la opción corregido.");
+    await load(categoryId);
+  }
+
+  async function deletePublishedOption(optionId: string) {
+    if (!selected) return;
+    if (!window.confirm("¿Eliminar esta opción publicada? Esta acción no se puede deshacer.")) return;
+    const categoryId = selected.id;
+    setCorrecting(true); setLocalError(null); setMessage(null);
+    const res = await fetch(`/api/admin/final-prep/options/${encodeURIComponent(optionId)}`, { method: "DELETE" });
+    setCorrecting(false);
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setLocalError(d.error ?? "No se pudo eliminar la opción."); return; }
+    if (correctingOptionId === optionId) { setCorrectingOptionId(null); setCorrectionName(""); }
+    setMessage("Opción eliminada.");
+    await load(categoryId);
   }
 
   async function publish() {
@@ -249,40 +288,77 @@ export default function FinalPrepClient() {
 
               <div>
                 <h3 className="final-prep-subtitle">Opciones definitivas (borrador)</h3>
+                {canCorrectPublished && (
+                  <p className="profile-message" style={{ marginBottom: "0.75rem" }}>
+                    Corrección excepcional: esta categoría está publicada y no tiene votos. Podés corregir o eliminar opciones sin volver a publicar.
+                  </p>
+                )}
                 {currentDraft.length === 0 ? <p className="respuestas-empty">No hay opciones preparadas.</p> : (
                   <ul className="final-prep-options">
-                    {currentDraft.map((o, idx) => (
-                      <li key={`${o.fileUrl ?? o.textValue ?? "opt"}-${idx}`} className="final-prep-option">
-                        <div className="final-prep-option-main">
-                          <span className="final-prep-index">{idx + 1}</span>
-                          {isText ? (
-                            <input value={o.textValue ?? ""} onChange={(e) => updateOptionName(idx, e.target.value)} disabled={locked || !data.preliminaryClosed} />
-                          ) : (
-                            <div className="final-prep-option-media">
-                              {selected.type === "PHOTO" ? (
-                                <img src={o.fileUrl ?? ""} alt="Opción" className="final-prep-media-thumb" loading="lazy" decoding="async" style={{ objectFit: "contain", background: "rgba(0,0,0,0.12)" }} />
-                              ) : (
-                                <audio controls preload="none" src={o.fileUrl ?? ""} className="final-results-audio" />
-                              )}
-                            </div>
-                          )}
-                        </div>
-                        <div className="final-prep-option-meta">
-                          <span className="final-prep-count">{o.proposalCount} propuesta(s){o.isManual ? " · manual" : ""}</span>
-                          <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
-                            <button type="button" className="vote-card-edit-link" disabled={locked || idx === 0} onClick={() => moveOption(idx, -1)}>Subir</button>
-                            <button type="button" className="vote-card-edit-link" disabled={locked || idx === currentDraft.length - 1} onClick={() => moveOption(idx, 1)}>Bajar</button>
-                            <button type="button" className="admin-delete-btn" disabled={locked} onClick={() => removeOption(idx)}>Quitar</button>
+                    {currentDraft.map((o, idx) => {
+                      const optionId = selected.options[idx]?.id;
+                      return (
+                        <li key={`${o.fileUrl ?? o.textValue ?? "opt"}-${idx}`} className="final-prep-option">
+                          <div className="final-prep-option-main">
+                            <span className="final-prep-index">{idx + 1}</span>
+                            {isText ? (
+                              <input value={o.textValue ?? ""} onChange={(e) => updateOptionName(idx, e.target.value)} disabled={locked || !data.preliminaryClosed} />
+                            ) : (
+                              <div className="final-prep-option-media">
+                                {selected.type === "PHOTO" ? (
+                                  <img src={o.fileUrl ?? ""} alt="Opción" className="final-prep-media-thumb" loading="lazy" decoding="async" style={{ objectFit: "contain", background: "rgba(0,0,0,0.12)" }} />
+                                ) : (
+                                  <audio controls preload="none" src={o.fileUrl ?? ""} className="final-results-audio" />
+                                )}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      </li>
-                    ))}
+                          <div className="final-prep-option-meta">
+                            <span className="final-prep-count">{o.proposalCount} propuesta(s){o.isManual ? " · manual" : ""}</span>
+                            <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
+                              <button type="button" className="vote-card-edit-link" disabled={locked || idx === 0} onClick={() => moveOption(idx, -1)}>Subir</button>
+                              <button type="button" className="vote-card-edit-link" disabled={locked || idx === currentDraft.length - 1} onClick={() => moveOption(idx, 1)}>Bajar</button>
+                              <button type="button" className="admin-delete-btn" disabled={locked} onClick={() => removeOption(idx)}>Quitar</button>
+                            </div>
+                            {canCorrectPublished && optionId && (
+                              <div className="final-prep-correction">
+                                {isText && correctingOptionId !== optionId && (
+                                  <button
+                                    type="button"
+                                    className="vote-card-edit-link"
+                                    disabled={correcting}
+                                    onClick={() => { setCorrectingOptionId(optionId); setCorrectionName(o.textValue ?? ""); setLocalError(null); setMessage(null); }}
+                                  >
+                                    Corregir nombre
+                                  </button>
+                                )}
+                                {isText && correctingOptionId === optionId && (
+                                  <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
+                                    <input
+                                      className="final-prep-correction-input"
+                                      aria-label="Nombre corregido"
+                                      value={correctionName}
+                                      onChange={(e) => setCorrectionName(e.target.value)}
+                                      disabled={correcting}
+                                    />
+                                    <button type="button" disabled={correcting} onClick={() => void renamePublishedOption(optionId)}>{correcting ? "Guardando..." : "Guardar nombre"}</button>
+                                    <button type="button" className="vote-card-edit-link" disabled={correcting} onClick={() => { setCorrectingOptionId(null); setCorrectionName(""); }}>Cancelar</button>
+                                  </div>
+                                )}
+                                <button type="button" className="admin-delete-btn" disabled={correcting} onClick={() => void deletePublishedOption(optionId)}>Eliminar opción</button>
+                              </div>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
                 <div className="admin-category-actions" style={{ justifyContent: "flex-start", marginTop: "0.75rem" }}>
                   <button type="button" onClick={() => void saveDraft()} disabled={saving || locked || !data.preliminaryClosed}>{saving ? "Guardando..." : "Guardar borrador de categoría"}</button>
                 </div>
               </div>
+
             </div>
           </>
         )}
