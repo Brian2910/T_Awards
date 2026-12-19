@@ -2,18 +2,13 @@ import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions, isAdmin } from "@/lib/auth";
-import { finalOptionTextKey, normalizeFinalOptionText } from "@/lib/final-options";
+import {
+  assertUniqueTextOption,
+  ensureEditablePublishedCategory,
+  FinalOptionAdminError,
+  requireFinalOptionText,
+} from "@/lib/final-options";
 import { prisma } from "@/lib/prisma";
-import { isFinalOptionsPublished } from "@/lib/voting";
-
-class OptionCorrectionError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status = 400) {
-    super(message);
-    this.status = status;
-  }
-}
 
 type Correction = { type: "rename"; name: string } | { type: "delete" };
 
@@ -21,49 +16,32 @@ async function correctOption(optionId: string, correction: Correction) {
   try {
     await prisma.$transaction(
       async (tx) => {
-        const config = await tx.votingConfig.findUnique({ where: { id: "default" } });
-        if (!isFinalOptionsPublished(config ?? { finalOptionsPublishedAt: null })) {
-          throw new OptionCorrectionError("La votación final todavía no está publicada.", 409);
-        }
-
         const option = await tx.finalVoteOption.findUnique({
           where: { id: optionId },
-          include: { category: { select: { type: true } } },
+          select: { id: true, categoryId: true },
         });
         if (!option) {
-          throw new OptionCorrectionError("La opción no existe.", 404);
+          throw new FinalOptionAdminError("La opción no existe.", 404);
         }
 
-        const voteCount = await tx.finalVote.count({ where: { categoryId: option.categoryId } });
-        if (voteCount > 0) {
-          throw new OptionCorrectionError(
-            "No se puede modificar la opción porque ya hay votos registrados en esta categoría.",
-            409
-          );
-        }
+        const category = await ensureEditablePublishedCategory(tx, option.categoryId);
 
         if (correction.type === "delete") {
           await tx.finalVoteOption.delete({ where: { id: optionId } });
           return;
         }
 
-        const isText = option.category.type === "TEXT" || option.category.type === "TEXT3";
+        const isText = category.type === "TEXT" || category.type === "TEXT3";
         if (!isText) {
-          throw new OptionCorrectionError("Solo se puede editar el nombre de opciones de texto.", 400);
+          throw new FinalOptionAdminError("Solo se puede editar el nombre de opciones de texto.", 400);
         }
 
-        const textValue = normalizeFinalOptionText(correction.name);
-        if (!textValue) {
-          throw new OptionCorrectionError("El nombre de la opción no puede estar vacío.", 400);
-        }
-
+        const textValue = requireFinalOptionText(correction.name);
         const siblings = await tx.finalVoteOption.findMany({
           where: { categoryId: option.categoryId, id: { not: optionId } },
           select: { textValue: true },
         });
-        if (siblings.some((sibling) => finalOptionTextKey(sibling.textValue) === finalOptionTextKey(textValue))) {
-          throw new OptionCorrectionError("Ya existe una opción con ese nombre en esta categoría.", 409);
-        }
+        assertUniqueTextOption(siblings, textValue);
 
         await tx.finalVoteOption.update({ where: { id: optionId }, data: { textValue } });
       },
@@ -72,7 +50,7 @@ async function correctOption(optionId: string, correction: Correction) {
 
     return NextResponse.json({ ok: true });
   } catch (error) {
-    if (error instanceof OptionCorrectionError) {
+    if (error instanceof FinalOptionAdminError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError) {

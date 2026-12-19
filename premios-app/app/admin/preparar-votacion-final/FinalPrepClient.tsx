@@ -42,6 +42,7 @@ export default function FinalPrepClient() {
   const [correctingOptionId, setCorrectingOptionId] = useState<string | null>(null);
   const [correctionName, setCorrectionName] = useState("");
   const [correcting, setCorrecting] = useState(false);
+  const [addingOption, setAddingOption] = useState(false);
 
 
   async function load(selectId?: string | null) {
@@ -79,6 +80,7 @@ export default function FinalPrepClient() {
   const published = Boolean(data?.published);
   const locked = published || (selected?.finalVotesCount ?? 0) > 0;
   const canCorrectPublished = published && (selected?.finalVotesCount ?? 0) === 0;
+  const busy = correcting || addingOption;
 
 
   function setDraftFor(catId: string, next: DraftOption[]) { setDrafts((p) => ({ ...p, [catId]: next })); }
@@ -167,6 +169,33 @@ export default function FinalPrepClient() {
     await load(categoryId);
   }
 
+  async function addPublishedOption(body: Record<string, string>, successMessage: string) {
+    if (!selected) return null;
+    const categoryId = selected.id;
+    setAddingOption(true); setLocalError(null); setMessage(null);
+    const res = await fetch("/api/admin/final-prep/options", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ categoryId, ...body }),
+    });
+    setAddingOption(false);
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setLocalError(d.error ?? "No se pudo agregar la opción."); return null; }
+    setMessage(successMessage);
+    await load(categoryId);
+    return true;
+  }
+
+  async function addPublishedTextOption() {
+    const name = normText(manualName);
+    if (!name) { setLocalError("El nombre de la opción no puede estar vacío."); return; }
+    if (await addPublishedOption({ textValue: name }, "Opción agregada.")) setManualName("");
+  }
+
+  async function addPublishedFileOption(file: FileProposal) {
+    await addPublishedOption({ fileUrl: file.fileUrl }, "Opción agregada.");
+  }
+
   async function publish() {
     if (!data) return;
     const missing = data.categories.filter((c) => (drafts[c.id] ?? c.options).length === 0).map((c) => c.name);
@@ -236,7 +265,8 @@ export default function FinalPrepClient() {
               <span className="final-vote-badge">{selected.totalVotes} propuestas</span>
             </div>
 
-            {locked && <p className="vote-card-desc" style={{ marginBottom: "0.75rem" }}>{published ? "Publicada: no editable." : "Esta categoría tiene votos finales y no puede modificarse."}</p>}
+            {locked && <p className="vote-card-desc" style={{ marginBottom: "0.75rem" }}>{canCorrectPublished ? "Publicada: corrección excepcional habilitada para categorías sin votos." : published ? "Publicada: no editable." : "Esta categoría tiene votos finales y no puede modificarse."}</p>}
+
 
             <div className="final-prep-columns">
               <div>
@@ -256,11 +286,19 @@ export default function FinalPrepClient() {
                     })}
                     <div className="admin-form" style={{ marginTop: "0.75rem" }}>
                       <label>Nombre definitivo / opción manual
-                        <input value={manualName} onChange={(e) => setManualName(e.target.value)} placeholder="Ej: Spider-Man" disabled={locked || !data.preliminaryClosed} />
+                        <input value={manualName} onChange={(e) => setManualName(e.target.value)} placeholder="Ej: Spider-Man" disabled={canCorrectPublished ? busy : locked || !data.preliminaryClosed} />
                       </label>
                       <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
                         <button type="button" onClick={addTextOptionFromSelected} disabled={locked || !data.preliminaryClosed}>Agrupar seleccionadas</button>
-                        <button type="button" className="vote-card-edit-link" onClick={addManualTextOption} disabled={locked || !data.preliminaryClosed}>Agregar opción manual</button>
+                        <button
+                          type="button"
+                          className="vote-card-edit-link"
+                          onClick={() => canCorrectPublished ? void addPublishedTextOption() : addManualTextOption()}
+                          disabled={canCorrectPublished ? busy : locked || !data.preliminaryClosed}
+                        >
+                          {canCorrectPublished ? "Agregar opción" : "Agregar opción manual"}
+                        </button>
+
                       </div>
                     </div>
                   </div>
@@ -275,7 +313,14 @@ export default function FinalPrepClient() {
                           <div className="final-prep-media-meta">
                             <span className="final-prep-count">{p.count} propuesta(s)</span>
                             <div className="admin-category-actions" style={{ justifyContent: "flex-start" }}>
-                              <button type="button" onClick={() => addFileOption(p)} disabled={locked || isExcluded || already}>{already ? "Agregada" : "Agregar a final"}</button>
+                              <button
+                                type="button"
+                                onClick={() => canCorrectPublished ? void addPublishedFileOption(p) : addFileOption(p)}
+                                disabled={canCorrectPublished ? busy || already : locked || isExcluded || already}
+                              >
+                                {already ? "Agregada" : "Agregar a final"}
+                              </button>
+
                               <button type="button" className="vote-card-edit-link" disabled={locked} onClick={() => toggleExclude(p.key)}>{isExcluded ? "Restaurar" : "Excluir"}</button>
                             </div>
                           </div>
@@ -287,10 +332,10 @@ export default function FinalPrepClient() {
               </div>
 
               <div>
-                <h3 className="final-prep-subtitle">Opciones definitivas (borrador)</h3>
+                <h3 className="final-prep-subtitle">Opciones definitivas {published ? "(publicadas)" : "(borrador)"}</h3>
                 {canCorrectPublished && (
                   <p className="profile-message" style={{ marginBottom: "0.75rem" }}>
-                    Corrección excepcional: esta categoría está publicada y no tiene votos. Podés corregir o eliminar opciones sin volver a publicar.
+                    Corrección excepcional: esta categoría está publicada y no tiene votos. Podés agregar, corregir o eliminar opciones sin volver a publicar.
                   </p>
                 )}
                 {currentDraft.length === 0 ? <p className="respuestas-empty">No hay opciones preparadas.</p> : (
@@ -326,7 +371,7 @@ export default function FinalPrepClient() {
                                   <button
                                     type="button"
                                     className="vote-card-edit-link"
-                                    disabled={correcting}
+                                    disabled={busy}
                                     onClick={() => { setCorrectingOptionId(optionId); setCorrectionName(o.textValue ?? ""); setLocalError(null); setMessage(null); }}
                                   >
                                     Corregir nombre
@@ -339,13 +384,13 @@ export default function FinalPrepClient() {
                                       aria-label="Nombre corregido"
                                       value={correctionName}
                                       onChange={(e) => setCorrectionName(e.target.value)}
-                                      disabled={correcting}
+                                      disabled={busy}
                                     />
-                                    <button type="button" disabled={correcting} onClick={() => void renamePublishedOption(optionId)}>{correcting ? "Guardando..." : "Guardar nombre"}</button>
-                                    <button type="button" className="vote-card-edit-link" disabled={correcting} onClick={() => { setCorrectingOptionId(null); setCorrectionName(""); }}>Cancelar</button>
+                                    <button type="button" disabled={busy} onClick={() => void renamePublishedOption(optionId)}>{correcting ? "Guardando..." : "Guardar nombre"}</button>
+                                    <button type="button" className="vote-card-edit-link" disabled={busy} onClick={() => { setCorrectingOptionId(null); setCorrectionName(""); }}>Cancelar</button>
                                   </div>
                                 )}
-                                <button type="button" className="admin-delete-btn" disabled={correcting} onClick={() => void deletePublishedOption(optionId)}>Eliminar opción</button>
+                                <button type="button" className="admin-delete-btn" disabled={busy} onClick={() => void deletePublishedOption(optionId)}>Eliminar opción</button>
                               </div>
                             )}
                           </div>
